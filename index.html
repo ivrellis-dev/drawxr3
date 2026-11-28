@@ -29,7 +29,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #0b0f19;
+      background-color: #ffffff;
     }
 
     /* Hide default A-Frame VR/AR buttons since we provide custom styled buttons wired to xr-mode-ui */
@@ -178,34 +178,34 @@
     webxr="optionalFeatures: hand-tracking, local-floor, bounded-floor, hit-test;"
     xr-mode-ui="enabled: true; enterVRButton: #custom-enter-vr; enterARButton: #custom-enter-ar;"
     renderer="antialias: true; colorManagement: true; alpha: true;"
-    background="color: #0f172a; transparent: true;"
+    background="color: #ffffff; transparent: true;"
     cursor="rayOrigin: mouse; fuse: false;"
     raycaster="objects: .palette-interactive;"
     painter-app
   >
-    <!-- Lighting Setup (Works cleanly in both VR and AR Passthrough) -->
-    <a-entity light="type: ambient; color: #ffffff; intensity: 0.75;"></a-entity>
-    <a-entity light="type: directional; color: #fff7ed; intensity: 0.95;" position="1.5 3.5 2.0"></a-entity>
-    <a-entity light="type: directional; color: #c7d2fe; intensity: 0.45;" position="-2.0 1.5 -2.0"></a-entity>
+    <!-- Bright Gallery Lighting Setup (Works cleanly in both White VR Studio and AR Passthrough) -->
+    <a-entity light="type: ambient; color: #ffffff; intensity: 0.92;"></a-entity>
+    <a-entity light="type: directional; color: #ffffff; intensity: 0.85;" position="1.5 3.5 2.0"></a-entity>
+    <a-entity light="type: directional; color: #f1f5f9; intensity: 0.50;" position="-2.0 1.5 -2.0"></a-entity>
 
-    <!-- Virtual VR Environment Group (Automatically hidden when entering AR Passthrough mode) -->
+    <!-- Virtual VR White Gallery Environment Group (Automatically hidden when entering AR Passthrough mode) -->
     <a-entity id="vr-environment">
-      <!-- Studio Sky Dome -->
-      <a-sky color="#0f172a"></a-sky>
+      <!-- Pure White Gallery Sky Dome -->
+      <a-sky color="#ffffff"></a-sky>
 
-      <!-- Subtle Studio Floor Disc -->
+      <!-- Subtle Light Gray Studio Floor Disc for Depth & Contrast -->
       <a-circle
         rotation="-90 0 0"
         radius="14"
         position="0 0 0"
-        color="#1e293b"
-        material="roughness: 0.85; metalness: 0.1;"
+        color="#f1f5f9"
+        material="roughness: 0.92; metalness: 0.02;"
       ></a-circle>
 
       <!-- Architectural Grid Ring Markings on Floor for Spatial Orientation -->
-      <a-ring rotation="-90 0 0" radius-inner="1.48" radius-outer="1.50" position="0 0.002 0" color="#334155"></a-ring>
-      <a-ring rotation="-90 0 0" radius-inner="2.98" radius-outer="3.00" position="0 0.002 0" color="#334155"></a-ring>
-      <a-ring rotation="-90 0 0" radius-inner="4.98" radius-outer="5.00" position="0 0.002 0" color="#1e293b"></a-ring>
+      <a-ring rotation="-90 0 0" radius-inner="1.48" radius-outer="1.50" position="0 0.002 0" color="#cbd5e1"></a-ring>
+      <a-ring rotation="-90 0 0" radius-inner="2.98" radius-outer="3.00" position="0 0.002 0" color="#cbd5e1"></a-ring>
+      <a-ring rotation="-90 0 0" radius-inner="4.98" radius-outer="5.00" position="0 0.002 0" color="#e2e8f0"></a-ring>
     </a-entity>
 
     <!-- Container where all 3D painted strokes are dynamically spawned -->
@@ -1008,7 +1008,7 @@
             }
           } else {
             if (vrEnv) vrEnv.setAttribute('visible', 'true');
-            sceneEl.setAttribute('background', 'color: #0f172a; transparent: false;');
+            sceneEl.setAttribute('background', 'color: #ffffff; transparent: false;');
           }
 
           // Position floating palette comfortably in front-left of user on XR session start
@@ -1024,10 +1024,10 @@
           PaintState.isInXR = false;
           PaintState.isAR = false;
 
-          // Restore Desktop HUD & Virtual Studio Environment
+          // Restore Desktop HUD & White Virtual Gallery Environment
           if (desktopHud) desktopHud.classList.remove('hidden');
           if (vrEnv) vrEnv.setAttribute('visible', 'true');
-          sceneEl.setAttribute('background', 'color: #0f172a; transparent: true;');
+          sceneEl.setAttribute('background', 'color: #ffffff; transparent: true;');
         });
 
         // 2. Desktop Mouse & Touch 3D Painting on Virtual Depth Plane
