@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spatial Painter XR — A-Frame VR/AR/Desktop</title>
+
+  <!-- Tailwind CSS for crisp Desktop HUD & Custom XR Entry Buttons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- A-Frame 1.6.0 (Full WebXR VR + AR Passthrough + Hand Tracking Support) -->
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0f19;
+    }
+
+    /* Hide default A-Frame VR/AR buttons since we provide custom styled buttons wired to xr-mode-ui */
+    .a-enter-vr, .a-enter-ar {
+      display: none !important;
+    }
+
+    /* Custom subtle glassmorphism for desktop overlay */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Custom cursor feedback when in desktop paint mode */
+    body.paint-mode-active canvas {
+      cursor: crosshair !important;
+    }
+
+    body.look-mode-active canvas {
+      cursor: grab !important;
+    }
+    body.look-mode-active canvas:active {
+      cursor: grabbing !important;
+    }
+  </style>
+</head>
+<body class="paint-mode-active">
+
+  <!-- ===================================================================== -->
+  <!-- DESKTOP & MOBILE 2D HUD OVERLAY (Hidden automatically inside VR/AR)   -->
+  <!-- ===================================================================== -->
+  <div id="desktop-hud" class="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-4 sm:p-6">
+
+    <!-- Top Bar: App Title, Mode Switcher, and Quest 3 VR/AR Entry Buttons -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Status Badge -->
+      <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-white font-semibold text-sm sm:text-base leading-tight">Spatial Painter XR</h1>
+          <p id="status-subtitle" class="text-slate-300 text-xs">Desktop 3D Canvas • Drag to Paint</p>
+        </div>
+      </div>
+
+      <!-- Center Desktop Interaction Toggle (Paint vs Orbit/Look) -->
+      <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1 pointer-events-auto">
+        <button id="btn-mode-paint" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-md flex items-center gap-1.5">
+          <span>🖌️</span>
+          <span>Paint (Drag)</span>
+        </button>
+        <button id="btn-mode-look" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10 flex items-center gap-1.5">
+          <span>🧭</span>
+          <span>Look / Move (WASD)</span>
+        </button>
+      </div>
+
+      <!-- Right: Custom WebXR VR & AR Passthrough Entry Buttons -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="custom-enter-vr" type="button"
+          class="glass-panel hover:bg-indigo-600/90 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-2xl transition-all flex items-center gap-2 border border-indigo-400/30 shadow-lg cursor-pointer">
+          <svg class="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+          </svg>
+          <span>Enter VR</span>
+        </button>
+
+        <button id="custom-enter-ar" type="button"
+          class="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-2xl transition-all flex items-center gap-2 shadow-lg cursor-pointer">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          <span>Enter AR (Quest 3)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toast Notification Banner (Non-blocking feedback instead of alert()) -->
+    <div id="toast-banner" class="mx-auto glass-panel text-white text-xs sm:text-sm px-4 py-2 rounded-full opacity-0 transition-opacity duration-300 pointer-events-none">
+      Stroke undone
+    </div>
+
+    <!-- Bottom Quick Controls Bar (Mirrors the 3D Floating Palette for Desktop Convenience) -->
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+      <div class="glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-3 pointer-events-auto">
+        <!-- Color Swatches Container -->
+        <div id="hud-colors" class="flex items-center gap-2"></div>
+
+        <div class="h-6 w-px bg-white/15 hidden sm:block"></div>
+
+        <!-- Brush Sizes -->
+        <div id="hud-sizes" class="flex items-center gap-1.5">
+          <button data-size="0.008" class="size-btn w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all" title="Small Brush">
+            <span class="w-2 h-2 rounded-full bg-white"></span>
+          </button>
+          <button data-size="0.018" class="size-btn w-8 h-8 rounded-xl bg-indigo-600 ring-2 ring-white flex items-center justify-center transition-all" title="Medium Brush">
+            <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+          </button>
+          <button data-size="0.036" class="size-btn w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all" title="Large Brush">
+            <span class="w-5 h-5 rounded-full bg-white"></span>
+          </button>
+        </div>
+
+        <div class="h-6 w-px bg-white/15 hidden sm:block"></div>
+
+        <!-- Depth Slider for Desktop 3D Painting -->
+        <div class="hidden md:flex items-center gap-2 text-xs text-slate-300">
+          <span>Depth:</span>
+          <input id="desktop-depth-slider" type="range" min="0.8" max="3.5" step="0.1" value="1.6"
+            class="w-20 accent-indigo-500 cursor-pointer" />
+        </div>
+
+        <div class="h-6 w-px bg-white/15 hidden md:block"></div>
+
+        <!-- Undo & Clear Actions -->
+        <div class="flex items-center gap-2">
+          <button id="hud-undo" type="button"
+            class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500/80 text-white text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer">
+            <span>↩️</span>
+            <span>Undo</span>
+          </button>
+          <button id="hud-clear" type="button"
+            class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-600/80 text-white text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer">
+            <span>🗑️</span>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- A-FRAME 3D / WEBXR SCENE                                              -->
+  <!-- ===================================================================== -->
+  <a-scene
+    id="xr-scene"
+    webxr="optionalFeatures: hand-tracking, local-floor, bounded-floor, hit-test;"
+    xr-mode-ui="enabled: true; enterVRButton: #custom-enter-vr; enterARButton: #custom-enter-ar;"
+    renderer="antialias: true; colorManagement: true; alpha: true;"
+    background="color: #0f172a; transparent: true;"
+    cursor="rayOrigin: mouse; fuse: false;"
+    raycaster="objects: .palette-interactive;"
+    painter-app
+  >
+    <!-- Lighting Setup (Works cleanly in both VR and AR Passthrough) -->
+    <a-entity light="type: ambient; color: #ffffff; intensity: 0.75;"></a-entity>
+    <a-entity light="type: directional; color: #fff7ed; intensity: 0.95;" position="1.5 3.5 2.0"></a-entity>
+    <a-entity light="type: directional; color: #c7d2fe; intensity: 0.45;" position="-2.0 1.5 -2.0"></a-entity>
+
+    <!-- Virtual VR Environment Group (Automatically hidden when entering AR Passthrough mode) -->
+    <a-entity id="vr-environment">
+      <!-- Studio Sky Dome -->
+      <a-sky color="#0f172a"></a-sky>
+
+      <!-- Subtle Studio Floor Disc -->
+      <a-circle
+        rotation="-90 0 0"
+        radius="14"
+        position="0 0 0"
+        color="#1e293b"
+        material="roughness: 0.85; metalness: 0.1;"
+      ></a-circle>
+
+      <!-- Architectural Grid Ring Markings on Floor for Spatial Orientation -->
+      <a-ring rotation="-90 0 0" radius-inner="1.48" radius-outer="1.50" position="0 0.002 0" color="#334155"></a-ring>
+      <a-ring rotation="-90 0 0" radius-inner="2.98" radius-outer="3.00" position="0 0.002 0" color="#334155"></a-ring>
+      <a-ring rotation="-90 0 0" radius-inner="4.98" radius-outer="5.00" position="0 0.002 0" color="#1e293b"></a-ring>
+    </a-entity>
+
+    <!-- Container where all 3D painted strokes are dynamically spawned -->
+    <a-entity id="strokes-container"></a-entity>
+
+    <!-- Desktop 3D Brush Tip Cursor Preview -->
+    <a-sphere
+      id="desktop-brush-cursor"
+      radius="0.018"
+      color="#ff3b5c"
+      visible="false"
+      material="shader: standard; emissive: #ff3b5c; emissiveIntensity: 0.45; roughness: 0.2;"
+    ></a-sphere>
+
+    <!-- =================================================================== -->
+    <!-- FLOATING 3D PALETTE (Interactive in Desktop, VR & AR Passthrough)   -->
+    <!-- =================================================================== -->
+    <a-entity
+      id="floating-palette"
+      position="-0.42 1.25 -0.78"
+      rotation="-12 24 0"
+      floating-palette-ui
+    >
+      <!-- Backing Slate Plate -->
+      <a-box
+        width="0.46"
+        height="0.34"
+        depth="0.018"
+        color="#0f172a"
+        material="opacity: 0.92; transparent: true; roughness: 0.35; metalness: 0.15;"
+      ></a-box>
+
+      <!-- Subtle Rim Border Frame -->
+      <a-box
+        width="0.472"
+        height="0.352"
+        depth="0.012"
+        position="0 0 -0.004"
+        color="#4f46e5"
+        material="emissive: #4f46e5; emissiveIntensity: 0.35; roughness: 0.4;"
+      ></a-box>
+
+      <!-- Top Header Grab Handle Bar -->
+      <a-box
+        id="palette-grab-bar"
+        class="palette-interactive"
+        width="0.38"
+        height="0.028"
+        depth="0.024"
+        position="0 0.145 0.006"
+        color="#334155"
+      >
+        <a-text
+          value="SPATIAL PALETTE  •  GRAB BAR"
+          align="center"
+          color="#cbd5e1"
+          width="0.72"
+          position="0 0 0.014"
+        ></a-text>
+      </a-box>
+
+      <!-- Dynamic Color Swatches Container (Populated cleanly by JS) -->
+      <a-entity id="palette-swatches-root" position="0 0.055 0.014"></a-entity>
+
+      <!-- Brush Size Selector Row -->
+      <a-entity id="palette-sizes-root" position="-0.115 -0.055 0.014">
+        <a-text value="SIZE" align="center" color="#94a3b8" width="0.65" position="0 0.036 0"></a-text>
+
+        <!-- Small Size Button -->
+        <a-cylinder
+          id="vr-size-small"
+          class="palette-interactive"
+          data-size="0.008"
+          rotation="90 0 0"
+          radius="0.018"
+          height="0.014"
+          position="-0.055 0 0"
+          color="#334155"
+        >
+          <a-sphere radius="0.006" position="0 0.008 0" color="#ffffff"></a-sphere>
+        </a-cylinder>
+
+        <!-- Medium Size Button (Default Active) -->
+        <a-cylinder
+          id="vr-size-medium"
+          class="palette-interactive"
+          data-size="0.018"
+          rotation="90 0 0"
+          radius="0.022"
+          height="0.016"
+          position="0 0 0"
+          color="#4f46e5"
+        >
+          <a-sphere radius="0.011" position="0 0.009 0" color="#ffffff"></a-sphere>
+        </a-cylinder>
+
+        <!-- Large Size Button -->
+        <a-cylinder
+          id="vr-size-large"
+          class="palette-interactive"
+          data-size="0.036"
+          rotation="90 0 0"
+          radius="0.024"
+          height="0.014"
+          position="0.058 0 0"
+          color="#334155"
+        >
+          <a-sphere radius="0.016" position="0 0.009 0" color="#ffffff"></a-sphere>
+        </a-cylinder>
+      </a-entity>
+
+      <!-- Action Buttons Row: UNDO & CLEAR -->
+      <a-entity position="0.105 -0.055 0.014">
+        <a-text value="ACTIONS" align="center" color="#94a3b8" width="0.65" position="0 0.036 0"></a-text>
+
+        <!-- Undo 3D Button -->
+        <a-box
+          id="vr-btn-undo"
+          class="palette-interactive"
+          width="0.088"
+          height="0.042"
+          depth="0.016"
+          position="-0.048 0 0"
+          color="#d97706"
+        >
+          <a-text value="UNDO" align="center" color="#ffffff" width="0.85" position="0 0 0.01"></a-text>
+        </a-box>
+
+        <!-- Clear 3D Button -->
+        <a-box
+          id="vr-btn-clear"
+          class="palette-interactive"
+          width="0.088"
+          height="0.042"
+          depth="0.016"
+          position="0.048 0 0"
+          color="#e11d48"
+        >
+          <a-text value="CLEAR" align="center" color="#ffffff" width="0.85" position="0 0 0.01"></a-text>
+        </a-box>
+      </a-entity>
+
+      <!-- Status Footer inside 3D Palette -->
+      <a-text
+        id="vr-palette-status"
+        value="Pinch or Trigger to Paint  •  Poke or Ray-Click Swatches"
+        align="center"
+        color="#94a3b8"
+        width="0.68"
+        position="0 -0.132 0.012"
+      ></a-text>
+    </a-entity>
+
+    <!-- =================================================================== -->
+    <!-- PLAYER RIG: CAMERA + CONTROLLERS + HAND TRACKING (QUEST 3 READY)    -->
+    <!-- =================================================================== -->
+    <a-entity id="player-rig" position="0 0 0">
+      <!-- Main Camera (Desktop Look-Controls disabled during Paint mode, active during Look mode & XR) -->
+      <a-camera
+        id="main-camera"
+        position="0 1.6 0"
+        look-controls="enabled: false; magicWindowTrackingEnabled: true;"
+        wasd-controls="enabled: false; acceleration: 28;"
+      ></a-camera>
+
+      <!-- LEFT META QUEST TOUCH CONTROLLER -->
+      <a-entity
+        id="left-controller"
+        hand-controls="hand: left; handModelStyle: lowPoly; color: #38bdf8;"
+        raycaster="objects: .palette-interactive; far: 2.5; lineColor: #38bdf8; lineOpacity: 0.75;"
+        xr-brush-controller="hand: left; tipOffset: 0 -0.015 -0.055;"
+      ></a-entity>
+
+      <!-- RIGHT META QUEST TOUCH CONTROLLER -->
+      <a-entity
+        id="right-controller"
+        hand-controls="hand: right; handModelStyle: lowPoly; color: #818cf8;"
+        raycaster="objects: .palette-interactive; far: 2.5; lineColor: #818cf8; lineOpacity: 0.75;"
+        xr-brush-controller="hand: right; tipOffset: 0 -0.015 -0.055;"
+      ></a-entity>
+
+      <!-- LEFT HAND TRACKING (Quest 3 Articulated Hands + Pinch Painting) -->
+      <a-entity
+        id="left-hand-tracking"
+        hand-tracking-controls="hand: left; modelStyle: mesh; modelColor: #38bdf8;"
+        xr-hand-brush="hand: left;"
+      ></a-entity>
+
+      <!-- RIGHT HAND TRACKING (Quest 3 Articulated Hands + Pinch Painting) -->
+      <a-entity
+        id="right-hand-tracking"
+        hand-tracking-controls="hand: right; modelStyle: mesh; modelColor: #818cf8;"
+        xr-hand-brush="hand: right;"
+      ></a-entity>
+    </a-entity>
+  </a-scene>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC & CUSTOM A-FRAME COMPONENTS                         -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * Global Shared Paint State
+     * Synchronizes colors, brush radii, stroke history, and UI across Desktop HUD and 3D XR Palette.
+     */
+    const PAINT_PALETTE = [
+      { name: 'Crimson',     hex: '#ff3b5c' },
+      { name: 'Tangerine',   hex: '#ff8a00' },
+      { name: 'Solar Gold',  hex: '#ffd60a' },
+      { name: 'Emerald',     hex: '#10b981' },
+      { name: 'Cyan Glow',   hex: '#06b6d4' },
+      { name: 'Cobalt',      hex: '#3b82f6' },
+      { name: 'Ultraviolet', hex: '#8b5cf6' },
+      { name: 'Magenta',     hex: '#ec4899' },
+      { name: 'Pure White',  hex: '#f8fafc' },
+      { name: 'Obsidian',    hex: '#1e293b' }
+    ];
+
+    const PaintState = {
+      color: '#ff3b5c',
+      radius: 0.018,
+      desktopDepth: 1.6,
+      desktopMode: 'paint', // 'paint' | 'look'
+      strokes: [],          // Array of { mesh, geometry, material }
+      isInXR: false,
+      isAR: false
+    };
+
+    /**
+     * Non-blocking Toast Notification Helper
+     */
+    let toastTimeout = null;
+    function showToast(message) {
+      const banner = document.getElementById('toast-banner');
+      if (banner) {
+        banner.textContent = message;
+        banner.classList.remove('opacity-0');
+        banner.classList.add('opacity-100');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          banner.classList.remove('opacity-100');
+          banner.classList.add('opacity-0');
+        }, 1800);
+      }
+      const vrStatus = document.getElementById('vr-palette-status');
+      if (vrStatus) {
+        vrStatus.setAttribute('value', message);
+      }
+    }
+
+    /**
+     * Smooth 3D Volumetric Stroke Builder
+     * Uses Three.js CatmullRomCurve3 + TubeGeometry with rounded end-caps for silky,
+     * high-FPS 3D strokes in VR, AR Passthrough, and Desktop.
+     */
+    class StrokeBuilder {
+      constructor(containerEl, color, radius) {
+        this.containerEl = containerEl;
+        this.color = color;
+        this.radius = radius;
+        this.points = [];
+        this.group = new THREE.Group();
+
+        // Standard PBR material that looks vivid in both lit VR and AR Passthrough
+        this.material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(this.color),
+          emissive: new THREE.Color(this.color),
+          emissiveIntensity: 0.22,
+          roughness: 0.28,
+          metalness: 0.08
+        });
+
+        this.tubeMesh = null;
+        this.startCap = null;
+        this.endCap = null;
+
+        this.containerEl.object3D.add(this.group);
+      }
+
+      addPoint(worldPos) {
+        const pt = worldPos.clone();
+
+        // Minimum distance threshold prevents redundant vertices and jitter
+        if (this.points.length > 0) {
+          const lastPt = this.points[this.points.length - 1];
+          const minDist = Math.max(0.004, this.radius * 0.32);
+          if (lastPt.distanceTo(pt) < minDist) {
+            return false;
+          }
+        }
+
+        this.points.push(pt);
+        this.rebuildMesh();
+        return true;
+      }
+
+      rebuildMesh() {
+        // Create start sphere cap on first point
+        if (this.points.length === 1) {
+          const capGeo = new THREE.SphereGeometry(this.radius, 12, 10);
+          this.startCap = new THREE.Mesh(capGeo, this.material);
+          this.startCap.position.copy(this.points[0]);
+          this.group.add(this.startCap);
+          return;
+        }
+
+        // Dispose previous dynamic tube geometry to prevent memory leaks
+        if (this.tubeMesh) {
+          this.group.remove(this.tubeMesh);
+          this.tubeMesh.geometry.dispose();
+        }
+
+        // Build smooth spline curve through recorded 3D points
+        const curve = new THREE.CatmullRomCurve3(this.points, false, 'centripetal', 0.5);
+        const tubularSegments = Math.min(400, Math.max(8, this.points.length * 4));
+        const radialSegments = this.radius > 0.025 ? 12 : 9;
+
+        const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, this.radius, radialSegments, false);
+        this.tubeMesh = new THREE.Mesh(tubeGeo, this.material);
+        this.group.add(this.tubeMesh);
+
+        // Update or create smooth end sphere cap
+        if (!this.endCap) {
+          const endGeo = new THREE.SphereGeometry(this.radius, 12, 10);
+          this.endCap = new THREE.Mesh(endGeo, this.material);
+          this.group.add(this.endCap);
+        }
+        this.endCap.position.copy(this.points[this.points.length - 1]);
+      }
+
+      finalize() {
+        if (this.points.length === 0) {
+          this.dispose();
+          return null;
+        }
+        PaintState.strokes.push(this);
+        return this;
+      }
+
+      dispose() {
+        this.group.traverse((child) => {
+          if (child.isMesh && child.geometry) {
+            child.geometry.dispose();
+          }
+        });
+        if (this.material) {
+          this.material.dispose();
+        }
+        if (this.group.parent) {
+          this.group.parent.remove(this.group);
+        }
+      }
+    }
+
+    /**
+     * Global Stroke History Actions: Undo & Clear
+     */
+    function undoLastStroke() {
+      if (PaintState.strokes.length === 0) {
+        showToast('Nothing to undo');
+        return;
+      }
+      const last = PaintState.strokes.pop();
+      last.dispose();
+      showToast(`Undid stroke (${PaintState.strokes.length} remaining)`);
+    }
+
+    function clearAllStrokes() {
+      if (PaintState.strokes.length === 0) {
+        showToast('Canvas is already empty');
+        return;
+      }
+      while (PaintState.strokes.length > 0) {
+        const stroke = PaintState.strokes.pop();
+        stroke.dispose();
+      }
+      showToast('Canvas cleared');
+    }
+
+    /**
+     * Synchronize Active Color Across Desktop HUD, 3D Palette, and Brush Cursors
+     */
+    function setActiveColor(hex, label = '') {
+      PaintState.color = hex;
+
+      // Update Desktop HUD color buttons
+      document.querySelectorAll('.hud-swatch').forEach((btn) => {
+        if (btn.dataset.hex.toLowerCase() === hex.toLowerCase()) {
+          btn.classList.add('ring-2', 'ring-white', 'scale-110');
+        } else {
+          btn.classList.remove('ring-2', 'ring-white', 'scale-110');
+        }
+      });
+
+      // Update 3D Floating Palette swatch highlights
+      document.querySelectorAll('.vr-swatch').forEach((el) => {
+        const isMatch = el.getAttribute('data-hex').toLowerCase() === hex.toLowerCase();
+        el.setAttribute('scale', isMatch ? '1.22 1.22 1.35' : '1 1 1');
+        const ring = el.querySelector('.swatch-ring');
+        if (ring) {
+          ring.setAttribute('visible', isMatch);
+        }
+      });
+
+      // Update Desktop 3D brush preview sphere
+      const desktopCursor = document.getElementById('desktop-brush-cursor');
+      if (desktopCursor) {
+        desktopCursor.setAttribute('color', hex);
+        desktopCursor.setAttribute('material', `emissive: ${hex}; emissiveIntensity: 0.45;`);
+      }
+
+      // Broadcast event to XR controllers and hand-tracking brush tips
+      window.dispatchEvent(new CustomEvent('brush-style-changed'));
+      if (label) showToast(`Color: ${label}`);
+    }
+
+    /**
+     * Synchronize Active Brush Size Across Desktop HUD, 3D Palette, and Brush Cursors
+     */
+    function setActiveBrushSize(size) {
+      PaintState.radius = parseFloat(size);
+
+      // Update Desktop HUD size buttons
+      document.querySelectorAll('.size-btn').forEach((btn) => {
+        const btnSize = parseFloat(btn.dataset.size);
+        if (Math.abs(btnSize - PaintState.radius) < 0.001) {
+          btn.classList.remove('bg-white/10');
+          btn.classList.add('bg-indigo-600', 'ring-2', 'ring-white');
+        } else {
+          btn.classList.add('bg-white/10');
+          btn.classList.remove('bg-indigo-600', 'ring-2', 'ring-white');
+        }
+      });
+
+      // Update 3D Floating Palette size buttons
+      const sizeMap = [
+        { id: 'vr-size-small', val: 0.008 },
+        { id: 'vr-size-medium', val: 0.018 },
+        { id: 'vr-size-large', val: 0.036 }
+      ];
+      sizeMap.forEach((item) => {
+        const el = document.getElementById(item.id);
+        if (el) {
+          const active = Math.abs(item.val - PaintState.radius) < 0.001;
+          el.setAttribute('color', active ? '#4f46e5' : '#334155');
+          el.setAttribute('scale', active ? '1.15 1.15 1.15' : '1 1 1');
+        }
+      });
+
+      // Update Desktop 3D brush cursor sphere radius
+      const desktopCursor = document.getElementById('desktop-brush-cursor');
+      if (desktopCursor) {
+        desktopCursor.setAttribute('radius', PaintState.radius);
+      }
+
+      window.dispatchEvent(new CustomEvent('brush-style-changed'));
+      const label = PaintState.radius <= 0.01 ? 'Small' : PaintState.radius <= 0.025 ? 'Medium' : 'Large';
+      showToast(`Brush Size: ${label}`);
+    }
+
+    /* ======================================================================= */
+    /* A-FRAME COMPONENT 1: FLOATING 3D PALETTE BUILDER & INTERACTION          */
+    /* ======================================================================= */
+    AFRAME.registerComponent('floating-palette-ui', {
+      init: function () {
+        const swatchesRoot = document.getElementById('palette-swatches-root');
+        const cols = 5;
+        const spacingX = 0.076;
+        const spacingY = 0.068;
+
+        PAINT_PALETTE.forEach((swatch, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const x = (col - (cols - 1) / 2) * spacingX;
+          const y = (0.5 - row) * spacingY;
+
+          const holder = document.createElement('a-entity');
+          holder.setAttribute('position', `${x.toFixed(3)} ${y.toFixed(3)} 0`);
+
+          // Interactive color cylinder button
+          const btn = document.createElement('a-cylinder');
+          btn.setAttribute('class', 'palette-interactive vr-swatch');
+          btn.setAttribute('data-hex', swatch.hex);
+          btn.setAttribute('data-name', swatch.name);
+          btn.setAttribute('rotation', '90 0 0');
+          btn.setAttribute('radius', '0.024');
+          btn.setAttribute('height', '0.014');
+          btn.setAttribute('color', swatch.hex);
+          btn.setAttribute('material', `emissive: ${swatch.hex}; emissiveIntensity: 0.25; roughness: 0.25;`);
+
+          // Active selection ring around swatch
+          const ring = document.createElement('a-ring');
+          ring.setAttribute('class', 'swatch-ring');
+          ring.setAttribute('rotation', '-90 0 0');
+          ring.setAttribute('position', '0 0.008 0');
+          ring.setAttribute('radius-inner', '0.026');
+          ring.setAttribute('radius-outer', '0.031');
+          ring.setAttribute('color', '#ffffff');
+          ring.setAttribute('material', 'shader: flat; side: double;');
+          ring.setAttribute('visible', idx === 0 ? 'true' : 'false');
+
+          btn.appendChild(ring);
+
+          // Click / Trigger / Raycaster activation
+          btn.addEventListener('click', (evt) => {
+            evt.stopPropagation();
+            setActiveColor(swatch.hex, swatch.name);
+          });
+
+          holder.appendChild(btn);
+          swatchesRoot.appendChild(holder);
+        });
+
+        // Wire 3D Brush Size buttons
+        ['vr-size-small', 'vr-size-medium', 'vr-size-large'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.addEventListener('click', (evt) => {
+              evt.stopPropagation();
+              setActiveBrushSize(el.getAttribute('data-size'));
+            });
+          }
+        });
+
+        // Wire 3D Undo & Clear buttons
+        const undoBtn = document.getElementById('vr-btn-undo');
+        if (undoBtn) {
+          undoBtn.addEventListener('click', (evt) => {
+            evt.stopPropagation();
+            undoLastStroke();
+          });
+        }
+
+        const clearBtn = document.getElementById('vr-btn-clear');
+        if (clearBtn) {
+          clearBtn.addEventListener('click', (evt) => {
+            evt.stopPropagation();
+            clearAllStrokes();
+          });
+        }
+
+        // Grab Bar: Repositions the floating palette comfortably in front of the user
+        const grabBar = document.getElementById('palette-grab-bar');
+        if (grabBar) {
+          grabBar.addEventListener('click', (evt) => {
+            evt.stopPropagation();
+            this.summonPaletteInFrontOfUser();
+          });
+        }
+
+        this.worldPosCache = new THREE.Vector3();
+        this.lastPokeTime = 0;
+      },
+
+      summonPaletteInFrontOfUser: function () {
+        const cam = document.getElementById('main-camera');
+        if (!cam) return;
+        const camObj = cam.object3D;
+        const camWorldPos = new THREE.Vector3();
+        const camWorldDir = new THREE.Vector3();
+        camObj.getWorldPosition(camWorldPos);
+        camObj.getWorldDirection(camWorldDir);
+
+        // Place palette 0.62m forward and slightly left/down for ergonomic reach
+        const forward = new THREE.Vector3(camWorldDir.x, 0, camWorldDir.z).normalize();
+        const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+        const targetPos = camWorldPos.clone()
+          .addScaledVector(forward, 0.62)
+          .addScaledVector(right, -0.24);
+        targetPos.y = Math.max(0.75, camWorldPos.y - 0.22);
+
+        this.el.object3D.position.copy(targetPos);
+        this.el.object3D.lookAt(camWorldPos.x, camWorldPos.y - 0.08, camWorldPos.z);
+        showToast('Palette repositioned');
+      },
+
+      /**
+       * Physical Touch / Direct Poke Detection for Quest 3 Hand Tracking & Controllers
+       * Allows users to physically touch color swatches and Undo/Clear buttons with their index finger or brush tip!
+       */
+      checkDirectPoke: function (worldTipPos) {
+        const now = performance.now();
+        if (now - this.lastPokeTime < 320) return false; // Debounce rapid pokes
+
+        const interactiveEls = this.el.querySelectorAll('.palette-interactive');
+        for (let i = 0; i < interactiveEls.length; i++) {
+          const item = interactiveEls[i];
+          item.object3D.getWorldPosition(this.worldPosCache);
+          if (worldTipPos.distanceTo(this.worldPosCache) < 0.036) {
+            this.lastPokeTime = now;
+            item.emit('click');
+            return true;
+          }
+        }
+        return false;
+      }
+    });
+
+    /* ======================================================================= */
+    /* A-FRAME COMPONENT 2: META QUEST TOUCH CONTROLLER BRUSH                  */
+    /* ======================================================================= */
+    AFRAME.registerComponent('xr-brush-controller', {
+      schema: {
+        hand: { type: 'string', default: 'right' },
+        tipOffset: { type: 'vec3', default: { x: 0, y: -0.015, z: -0.055 } }
+      },
+
+      init: function () {
+        this.isPainting = false;
+        this.currentStroke = null;
+        this.tipWorldPos = new THREE.Vector3();
+        this.strokesContainer = document.getElementById('strokes-container');
+
+        // Create glowing brush tip indicator attached to the controller nozzle
+        this.tipVisual = document.createElement('a-sphere');
+        this.tipVisual.setAttribute('radius', PaintState.radius);
+        this.tipVisual.setAttribute('position', `${this.data.tipOffset.x} ${this.data.tipOffset.y} ${this.data.tipOffset.z}`);
+        this.tipVisual.setAttribute('color', PaintState.color);
+        this.tipVisual.setAttribute('material', `emissive: ${PaintState.color}; emissiveIntensity: 0.55; roughness: 0.2;`);
+        this.el.appendChild(this.tipVisual);
+
+        // Listen for color/size updates
+        this.syncBrushVisual = () => {
+          this.tipVisual.setAttribute('radius', PaintState.radius);
+          this.tipVisual.setAttribute('color', PaintState.color);
+          this.tipVisual.setAttribute('material', `emissive: ${PaintState.color}; emissiveIntensity: 0.55;`);
+        };
+        window.addEventListener('brush-style-changed', this.syncBrushVisual);
+
+        // Trigger pressed -> start painting (unless pointing directly at floating palette)
+        this.el.addEventListener('triggerdown', () => {
+          const raycaster = this.el.components.raycaster;
+          if (raycaster && raycaster.intersectedEls && raycaster.intersectedEls.length > 0) {
+            return; // Raycaster click handles palette UI interaction cleanly
+          }
+          this.startStroke();
+        });
+
+        // Trigger released -> finalize stroke
+        this.el.addEventListener('triggerup', () => {
+          this.endStroke();
+        });
+
+        // Grip button on either controller triggers quick Undo
+        this.el.addEventListener('gripdown', () => {
+          undoLastStroke();
+        });
+      },
+
+      startStroke: function () {
+        if (this.isPainting) return;
+        this.isPainting = true;
+        this.currentStroke = new StrokeBuilder(this.strokesContainer, PaintState.color, PaintState.radius);
+        this.tipVisual.object3D.getWorldPosition(this.tipWorldPos);
+        this.currentStroke.addPoint(this.tipWorldPos);
+      },
+
+      endStroke: function () {
+        if (!this.isPainting) return;
+        this.isPainting = false;
+        if (this.currentStroke) {
+          this.currentStroke.finalize();
+          this.currentStroke = null;
+        }
+      },
+
+      tick: function () {
+        this.tipVisual.object3D.getWorldPosition(this.tipWorldPos);
+
+        // Check direct physical touch poke on the floating palette
+        const paletteEl = document.getElementById('floating-palette');
+        if (paletteEl && paletteEl.components['floating-palette-ui']) {
+          paletteEl.components['floating-palette-ui'].checkDirectPoke(this.tipWorldPos);
+        }
+
+        if (this.isPainting && this.currentStroke) {
+          this.currentStroke.addPoint(this.tipWorldPos);
+        }
+      },
+
+      remove: function () {
+        window.removeEventListener('brush-style-changed', this.syncBrushVisual);
+      }
+    });
+
+    /* ======================================================================= */
+    /* A-FRAME COMPONENT 3: QUEST 3 HAND TRACKING PINCH & POKE BRUSH           */
+    /* ======================================================================= */
+    AFRAME.registerComponent('xr-hand-brush', {
+      schema: {
+        hand: { type: 'string', default: 'right' }
+      },
+
+      init: function () {
+        this.isPinching = false;
+        this.currentStroke = null;
+        this.pinchPos = new THREE.Vector3();
+        this.strokesContainer = document.getElementById('strokes-container');
+
+        // Glowing pinch/brush bead visible during hand tracking
+        this.pinchVisual = document.createElement('a-sphere');
+        this.pinchVisual.setAttribute('radius', PaintState.radius);
+        this.pinchVisual.setAttribute('color', PaintState.color);
+        this.pinchVisual.setAttribute('visible', 'false');
+        this.pinchVisual.setAttribute('material', `emissive: ${PaintState.color}; emissiveIntensity: 0.65;`);
+        this.el.sceneEl.appendChild(this.pinchVisual);
+
+        this.syncBrushVisual = () => {
+          this.pinchVisual.setAttribute('radius', PaintState.radius);
+          this.pinchVisual.setAttribute('color', PaintState.color);
+          this.pinchVisual.setAttribute('material', `emissive: ${PaintState.color}; emissiveIntensity: 0.65;`);
+        };
+        window.addEventListener('brush-style-changed', this.syncBrushVisual);
+
+        // A-Frame hand-tracking-controls emits pinchstarted, pinchmoved, pinchended with detail.position
+        this.el.addEventListener('pinchstarted', (evt) => {
+          if (evt.detail && evt.detail.position) {
+            this.pinchPos.copy(evt.detail.position);
+          }
+
+          // If pinching on or near a palette button, trigger the button instead of painting
+          const paletteEl = document.getElementById('floating-palette');
+          if (paletteEl && paletteEl.components['floating-palette-ui']) {
+            if (paletteEl.components['floating-palette-ui'].checkDirectPoke(this.pinchPos)) {
+              return;
+            }
+          }
+
+          this.isPinching = true;
+          this.pinchVisual.setAttribute('visible', 'true');
+          this.pinchVisual.object3D.position.copy(this.pinchPos);
+
+          this.currentStroke = new StrokeBuilder(this.strokesContainer, PaintState.color, PaintState.radius);
+          this.currentStroke.addPoint(this.pinchPos);
+        });
+
+        this.el.addEventListener('pinchmoved', (evt) => {
+          if (evt.detail && evt.detail.position) {
+            this.pinchPos.copy(evt.detail.position);
+            this.pinchVisual.object3D.position.copy(this.pinchPos);
+          }
+          if (this.isPinching && this.currentStroke) {
+            this.currentStroke.addPoint(this.pinchPos);
+          }
+        });
+
+        this.el.addEventListener('pinchended', () => {
+          this.isPinching = false;
+          this.pinchVisual.setAttribute('visible', 'false');
+          if (this.currentStroke) {
+            this.currentStroke.finalize();
+            this.currentStroke = null;
+          }
+        });
+      },
+
+      tick: function () {
+        // Support direct index-finger poking on the floating 3D palette even without pinching
+        const handCtrl = this.el.components['hand-tracking-controls'];
+        if (handCtrl && handCtrl.indexTipPosition) {
+          const paletteEl = document.getElementById('floating-palette');
+          if (paletteEl && paletteEl.components['floating-palette-ui']) {
+            paletteEl.components['floating-palette-ui'].checkDirectPoke(handCtrl.indexTipPosition);
+          }
+        }
+      },
+
+      remove: function () {
+        window.removeEventListener('brush-style-changed', this.syncBrushVisual);
+      }
+    });
+
+    /* ======================================================================= */
+    /* A-FRAME COMPONENT 4: MAIN APP CONTROLLER (DESKTOP + VR + AR PASSTHROUGH)*/
+    /* ======================================================================= */
+    AFRAME.registerComponent('painter-app', {
+      init: function () {
+        const sceneEl = this.el;
+        const vrEnv = document.getElementById('vr-environment');
+        const desktopHud = document.getElementById('desktop-hud');
+        const strokesContainer = document.getElementById('strokes-container');
+        const desktopCursor = document.getElementById('desktop-brush-cursor');
+
+        // 1. Handle Enter VR / Enter AR Passthrough Mode Transitions
+        sceneEl.addEventListener('enter-vr', () => {
+          PaintState.isInXR = true;
+          PaintState.isAR = sceneEl.is('ar-mode');
+
+          // Hide 2D desktop HUD inside headset
+          if (desktopHud) desktopHud.classList.add('hidden');
+          if (desktopCursor) desktopCursor.setAttribute('visible', 'false');
+
+          // CRITICAL FOR AR PASSTHROUGH: Hide sky & opaque floor so Meta Quest 3 cameras show real room
+          if (PaintState.isAR) {
+            if (vrEnv) vrEnv.setAttribute('visible', 'false');
+            sceneEl.setAttribute('background', 'color: #000000; transparent: true;');
+            if (sceneEl.renderer) {
+              sceneEl.renderer.setClearAlpha(0);
+            }
+          } else {
+            if (vrEnv) vrEnv.setAttribute('visible', 'true');
+            sceneEl.setAttribute('background', 'color: #0f172a; transparent: false;');
+          }
+
+          // Position floating palette comfortably in front-left of user on XR session start
+          const paletteEl = document.getElementById('floating-palette');
+          if (paletteEl && paletteEl.components['floating-palette-ui']) {
+            setTimeout(() => {
+              paletteEl.components['floating-palette-ui'].summonPaletteInFrontOfUser();
+            }, 350);
+          }
+        });
+
+        sceneEl.addEventListener('exit-vr', () => {
+          PaintState.isInXR = false;
+          PaintState.isAR = false;
+
+          // Restore Desktop HUD & Virtual Studio Environment
+          if (desktopHud) desktopHud.classList.remove('hidden');
+          if (vrEnv) vrEnv.setAttribute('visible', 'true');
+          sceneEl.setAttribute('background', 'color: #0f172a; transparent: true;');
+        });
+
+        // 2. Desktop Mouse & Touch 3D Painting on Virtual Depth Plane
+        this.isDesktopDrawing = false;
+        this.desktopStroke = null;
+        this.raycaster = new THREE.Raycaster();
+        this.mouseNDC = new THREE.Vector2();
+        this.virtualPlane = new THREE.Plane();
+        this.intersectPoint = new THREE.Vector3();
+
+        const updateDesktop3DPoint = (clientX, clientY) => {
+          const camera = sceneEl.camera;
+          if (!camera) return null;
+
+          const rect = sceneEl.canvas.getBoundingClientRect();
+          this.mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          this.mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+          // Create a plane facing the camera at PaintState.desktopDepth meters in front
+          const camPos = new THREE.Vector3();
+          const camDir = new THREE.Vector3();
+          camera.getWorldPosition(camPos);
+          camera.getWorldDirection(camDir);
+
+          const planeCenter = camPos.clone().addScaledVector(camDir, PaintState.desktopDepth);
+          this.virtualPlane.setFromNormalAndCoplanarPoint(camDir.clone().negate(), planeCenter);
+
+          this.raycaster.setFromCamera(this.mouseNDC, camera);
+          if (this.raycaster.ray.intersectPlane(this.virtualPlane, this.intersectPoint)) {
+            if (desktopCursor && !PaintState.isInXR && PaintState.desktopMode === 'paint') {
+              desktopCursor.setAttribute('visible', 'true');
+              desktopCursor.object3D.position.copy(this.intersectPoint);
+            }
+            return this.intersectPoint.clone();
+          }
+          return null;
+        };
+
+        const onPointerDown = (e) => {
+          if (PaintState.isInXR || PaintState.desktopMode !== 'paint') return;
+          // Only trigger on canvas clicks (ignore HUD button clicks)
+          if (e.target !== sceneEl.canvas) return;
+          if (e.button !== undefined && e.button !== 0) return;
+
+          // Check if user clicked on the 3D Floating Palette in desktop view
+          const aframeRaycaster = sceneEl.components.raycaster;
+          if (aframeRaycaster && aframeRaycaster.intersectedEls && aframeRaycaster.intersectedEls.length > 0) {
+            return;
+          }
+
+          const pt = updateDesktop3DPoint(e.clientX, e.clientY);
+          if (!pt) return;
+
+          this.isDesktopDrawing = true;
+          this.desktopStroke = new StrokeBuilder(strokesContainer, PaintState.color, PaintState.radius);
+          this.desktopStroke.addPoint(pt);
+        };
+
+        const onPointerMove = (e) => {
+          if (PaintState.isInXR) return;
+          if (PaintState.desktopMode !== 'paint') {
+            if (desktopCursor) desktopCursor.setAttribute('visible', 'false');
+            return;
+          }
+
+          const pt = updateDesktop3DPoint(e.clientX, e.clientY);
+          if (this.isDesktopDrawing && this.desktopStroke && pt) {
+            this.desktopStroke.addPoint(pt);
+          }
+        };
+
+        const onPointerUp = () => {
+          if (!this.isDesktopDrawing) return;
+          this.isDesktopDrawing = false;
+          if (this.desktopStroke) {
+            this.desktopStroke.finalize();
+            this.desktopStroke = null;
+          }
+        };
+
+        // Attach once A-Frame canvas is ready
+        const bindCanvasEvents = () => {
+          const canvas = sceneEl.canvas;
+          if (!canvas) return;
+          canvas.addEventListener('pointerdown', onPointerDown);
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+
+          // Mouse wheel adjusts drawing depth smoothly on desktop
+          canvas.addEventListener('wheel', (e) => {
+            if (PaintState.isInXR) return;
+            PaintState.desktopDepth = Math.min(4.0, Math.max(0.6, PaintState.desktopDepth + e.deltaY * 0.001));
+            const slider = document.getElementById('desktop-depth-slider');
+            if (slider) slider.value = PaintState.desktopDepth.toFixed(1);
+            updateDesktop3DPoint(e.clientX, e.clientY);
+          }, { passive: true });
+        };
+
+        if (sceneEl.hasLoaded) {
+          bindCanvasEvents();
+        } else {
+          sceneEl.addEventListener('loaded', bindCanvasEvents);
+        }
+      }
+    });
+
+    /* ======================================================================= */
+    /* DESKTOP HUD INITIALIZATION & EVENT WIRING                               */
+    /* ======================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 1. Populate Desktop Color Swatches
+      const hudColors = document.getElementById('hud-colors');
+      PAINT_PALETTE.forEach((swatch, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.hex = swatch.hex;
+        btn.title = swatch.name;
+        btn.className = `hud-swatch w-6 h-6 sm:w-7 sm:h-7 rounded-full transition-transform cursor-pointer border border-white/25 ${idx === 0 ? 'ring-2 ring-white scale-110' : 'hover:scale-110'}`;
+        btn.style.backgroundColor = swatch.hex;
+        btn.addEventListener('click', () => setActiveColor(swatch.hex, swatch.name));
+        hudColors.appendChild(btn);
+      });
+
+      // 2. Wire Desktop Size Buttons
+      document.querySelectorAll('.size-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setActiveBrushSize(btn.dataset.size));
+      });
+
+      // 3. Wire Desktop Depth Slider
+      const depthSlider = document.getElementById('desktop-depth-slider');
+      if (depthSlider) {
+        depthSlider.addEventListener('input', (e) => {
+          PaintState.desktopDepth = parseFloat(e.target.value);
+          showToast(`Drawing Depth: ${PaintState.desktopDepth.toFixed(1)}m`);
+        });
+      }
+
+      // 4. Wire Undo & Clear Buttons
+      document.getElementById('hud-undo').addEventListener('click', undoLastStroke);
+      document.getElementById('hud-clear').addEventListener('click', clearAllStrokes);
+
+      // 5. Keyboard Shortcuts (Ctrl+Z / Z for Undo)
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          undoLastStroke();
+        }
+      });
+
+      // 6. Desktop Paint Mode vs Camera Look/WASD Orbit Mode Toggle
+      const btnPaint = document.getElementById('btn-mode-paint');
+      const btnLook = document.getElementById('btn-mode-look');
+      const camEl = document.getElementById('main-camera');
+      const subtitle = document.getElementById('status-subtitle');
+      const desktopCursor = document.getElementById('desktop-brush-cursor');
+
+      const setDesktopMode = (mode) => {
+        PaintState.desktopMode = mode;
+        if (mode === 'paint') {
+          document.body.classList.add('paint-mode-active');
+          document.body.classList.remove('look-mode-active');
+          btnPaint.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-md flex items-center gap-1.5';
+          btnLook.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10 flex items-center gap-1.5';
+          camEl.setAttribute('look-controls', 'enabled: false');
+          camEl.setAttribute('wasd-controls', 'enabled: false');
+          subtitle.textContent = 'Desktop 3D Canvas • Drag to Paint';
+        } else {
+          document.body.classList.remove('paint-mode-active');
+          document.body.classList.add('look-mode-active');
+          btnLook.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow-md flex items-center gap-1.5';
+          btnPaint.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-white/10 flex items-center gap-1.5';
+          camEl.setAttribute('look-controls', 'enabled: true');
+          camEl.setAttribute('wasd-controls', 'enabled: true');
+          if (desktopCursor) desktopCursor.setAttribute('visible', 'false');
+          subtitle.textContent = 'Inspect Mode • Drag to Look, WASD to Walk';
+        }
+      };
+
+      btnPaint.addEventListener('click', () => setDesktopMode('paint'));
+      btnLook.addEventListener('click', () => setDesktopMode('look'));
+    });
+  </script>
+</body>
+</html>
